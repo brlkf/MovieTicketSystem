@@ -1,0 +1,207 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User model
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  phone        String?
+  role         Role      @default(CUSTOMER)
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  
+  bookings     Booking[]
+
+  @@map("users")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+// Movie model
+model Movie {
+  id              String      @id @default(cuid())
+  title           String
+  description     String      @db.Text
+  posterUrl       String?     @map("poster_url")
+  trailerUrl      String?     @map("trailer_url")
+  durationMinutes Int         @map("duration_minutes")
+  genre           String
+  language        String
+  rating          String      // G, PG, PG-13, R, etc.
+  releaseDate     DateTime    @map("release_date")
+  status          MovieStatus @default(NOW_SHOWING)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  
+  showtimes       Showtime[]
+
+  @@map("movies")
+}
+
+enum MovieStatus {
+  NOW_SHOWING
+  COMING_SOON
+}
+
+// Theater model
+model Theater {
+  id           String   @id @default(cuid())
+  name         String
+  address      String
+  city         String
+  state        String
+  postalCode   String   @map("postal_code")
+  phone        String
+  totalScreens Int      @map("total_screens")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  
+  screens      Screen[]
+
+  @@map("theaters")
+}
+
+// Screen model
+model Screen {
+  id           String   @id @default(cuid())
+  theaterId    String   @map("theater_id")
+  screenNumber String   @map("screen_number")
+  totalSeats   Int      @map("total_seats")
+  rows         Int
+  seatsPerRow  Int      @map("seats_per_row")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  
+  theater      Theater    @relation(fields: [theaterId], references: [id], onDelete: Cascade)
+  seats        Seat[]
+  showtimes    Showtime[]
+
+  @@map("screens")
+}
+
+// Seat model
+model Seat {
+  id        String     @id @default(cuid())
+  screenId  String     @map("screen_id")
+  seatNumber String    @map("seat_number")
+  rowLabel  String     @map("row_label") // A, B, C, etc.
+  seatIndex Int        @map("seat_index") // 1, 2, 3, etc.
+  seatType  SeatType   @default(REGULAR) @map("seat_type")
+  status    SeatStatus @default(AVAILABLE)
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  
+  screen       Screen        @relation(fields: [screenId], references: [id], onDelete: Cascade)
+  bookingSeats BookingSeat[]
+
+  @@unique([screenId, seatNumber])
+  @@map("seats")
+}
+
+enum SeatType {
+  REGULAR
+  PREMIUM
+  WHEELCHAIR
+}
+
+enum SeatStatus {
+  AVAILABLE
+  BLOCKED
+}
+
+// Showtime model
+model Showtime {
+  id             String         @id @default(cuid())
+  movieId        String         @map("movie_id")
+  screenId       String         @map("screen_id")
+  showDateTime   DateTime       @map("show_date_time")
+  basePrice      Decimal        @map("base_price") @db.Decimal(10, 2)
+  availableSeats Int            @map("available_seats")
+  status         ShowtimeStatus @default(SCHEDULED)
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  
+  movie    Movie     @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  screen   Screen    @relation(fields: [screenId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@map("showtimes")
+}
+
+enum ShowtimeStatus {
+  SCHEDULED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+// Booking model
+model Booking {
+  id              String          @id @default(cuid())
+  userId          String          @map("user_id")
+  showtimeId      String          @map("showtime_id")
+  bookingNumber   String          @unique @map("booking_number")
+  totalSeats      Int             @map("total_seats")
+  totalAmount     Decimal         @map("total_amount") @db.Decimal(10, 2)
+  paymentStatus   PaymentStatus   @default(PENDING) @map("payment_status")
+  bookingStatus   BookingStatus   @default(CONFIRMED) @map("booking_status")
+  paymentMethod   String?         @map("payment_method")
+  transactionId   String?         @map("transaction_id")
+  qrCode          String?         @map("qr_code")
+  bookingDate     DateTime        @default(now()) @map("booking_date")
+  expiresAt       DateTime?       @map("expires_at")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  showtime     Showtime      @relation(fields: [showtimeId], references: [id], onDelete: Cascade)
+  bookingSeats BookingSeat[]
+
+  @@map("bookings")
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+}
+
+// BookingSeat (junction table)
+model BookingSeat {
+  id        String   @id @default(cuid())
+  bookingId String   @map("booking_id")
+  seatId    String   @map("seat_id")
+  price     Decimal  @db.Decimal(10, 2)
+  createdAt DateTime @default(now()) @map("created_at")
+  
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  seat    Seat    @relation(fields: [seatId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, seatId])
+  @@map("booking_seats")
+}
